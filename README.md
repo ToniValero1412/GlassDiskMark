@@ -1,0 +1,214 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="Icono de GlassDiskMark">
+
+# GlassDiskMark
+
+**Medidor de velocidad de disco para macOS, nativo y sin dependencias.**
+El clásico de los benchmarks de Windows, traído al Mac.
+
+![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
+![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-4A90D9)
+![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
+![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1-lightgrey)
+
+<img src="docs/screenshot.png" width="720" alt="Ventana de GlassDiskMark con los resultados de las ocho pruebas">
+
+</div>
+
+---
+
+## ¿Qué es?
+
+GlassDiskMark mide la velocidad de lectura y escritura de cualquier disco del Mac (el SSD interno, un disco externo, una memoria USB o una carpeta concreta) con las mismas pruebas que se usan para comparar unidades en Windows: **secuencial** con bloques grandes y **aleatoria 4K**, con cola profunda y sin ella.
+
+Nace porque AmorphousDiskMark, la alternativa habitual en Mac, no está disponible en la App Store de la Unión Europea. Su interfaz está inspirada en [CrystalDiskMark](https://crystalmark.info/), con acentos en azul. **No es un proyecto oficial ni tiene relación con sus autores**; tampoco usa su código (ver [Créditos](#créditos-y-aviso)).
+
+## Características
+
+- **8 pruebas por pasada**: 4 de lectura y 4 de escritura, con dos perfiles (ver [Pruebas](#pruebas)).
+- **Mediciones sin trampas**: la caché de macOS se desactiva (`F_NOCACHE`) y el archivo de prueba se llena de datos aleatorios, así que no hay compresión ni lecturas desde la RAM que inflen los números.
+- **Cualquier destino**: discos internos y externos, o una carpeta elegida a mano.
+- **Unidades intercambiables**: MB/s, GB/s, IOPS o latencia media en µs.
+- **Varias pasadas por prueba** (1–9); se queda la mejor.
+- **Progreso en el título de la ventana** (`Preparing… 45%`, `RND4K Q1T1 [Read] (2/3)`).
+- **Informe de texto** para copiar (⇧⌘C) o guardar (⌘S), con resultados, IOPS, latencias y configuración.
+- **Campo de comentario** para anotar el modelo de disco o el equipo.
+- **Modo terminal** para scripts y comparativas.
+- **Limpio**: el archivo temporal se borra al terminar, al detener la prueba o al salir.
+- Un solo ejecutable de unos 550 KB, sin dependencias externas.
+
+## Pruebas
+
+| Prueba | Bloque | Patrón | Qué representa |
+|---|---|---|---|
+| **SEQ1M Q8T1** | 1 MiB | Secuencial, 8 peticiones simultáneas | Velocidad máxima: copiar archivos grandes |
+| **SEQ128K Q32T1** | 128 KiB | Secuencial, 32 peticiones | Rendimiento máximo con bloques medianos (perfil NVMe) |
+| **SEQ1M Q1T1** | 1 MiB | Secuencial, 1 petición | Copias "de una en una" (perfil Default) |
+| **RND4K Q32T16** | 4 KiB | Aleatorio, 32 × 16 peticiones | Carga pesada en paralelo (perfil NVMe) |
+| **RND4K Q32T1** | 4 KiB | Aleatorio, 32 peticiones | Carga paralela moderada (perfil Default) |
+| **RND4K Q1T1** | 4 KiB | Aleatorio, 1 petición | **La más realista para el uso diario**: abrir apps, arrancar el sistema |
+
+Perfiles, en el menú **Settings → Profile**:
+
+| Perfil | Pruebas |
+|---|---|
+| **NVMe SSD** (por defecto) | SEQ1M Q8T1 · SEQ128K Q32T1 · RND4K Q32T16 · RND4K Q1T1 |
+| **Default** | SEQ1M Q8T1 · SEQ1M Q1T1 · RND4K Q32T1 · RND4K Q1T1 |
+
+> **Q** es la profundidad de cola (peticiones en vuelo por hilo) y **T** el número de hilos.
+
+## Requisitos
+
+- macOS 15 Sequoia o posterior.
+- Mac con Apple Silicon (M1 o posterior).
+- Para compilar: las **herramientas de línea de comandos de Apple** (no hace falta Xcode completo). Si no las tienes, instálalas con:
+
+  ```bash
+  xcode-select --install
+  ```
+
+## Compilar e instalar
+
+```bash
+git clone https://github.com/ToniValero1412/GlassDiskMark.git
+cd GlassDiskMark
+./build.sh
+```
+
+El script compila con `swiftc`, genera el icono, monta `build/GlassDiskMark.app` y la firma localmente. Para instalarla:
+
+```bash
+cp -R build/GlassDiskMark.app /Applications/
+```
+
+> Al compilarla tú mismo no aparece el aviso de Gatekeeper. Si alguien te pasa la `.app` ya compilada, la primera vez ábrela con clic derecho → **Abrir**.
+
+## Uso
+
+1. Elige el **número de pasadas**, el **tamaño del archivo de prueba** y el **disco** en los desplegables de arriba.
+2. Pulsa **All** para lanzar todas las pruebas, o el botón de una fila para lanzar solo esa.
+3. Mientras corre, **All** pasa a ser **Stop**.
+4. Pasa el ratón por una casilla para ver MB/s, IOPS y latencia a la vez.
+
+| Atajo | Acción |
+|---|---|
+| ⌘R | Ejecutar todas las pruebas |
+| ⌘. | Detener |
+| ⇧⌘C | Copiar el informe de resultados |
+| ⌘S | Guardar el informe como texto |
+
+En **Settings** también se ajustan el tiempo de medida de cada prueba (*Measure Time*, por defecto 5 s) y la pausa entre pruebas (*Interval Time*, por defecto 1 s).
+
+### Ejemplo de informe
+
+Así queda el informe de un MacBook con SSD interno de 256 GB:
+
+```text
+------------------------------------------------------------------------------
+GlassDiskMark 0.1 arm64
+------------------------------------------------------------------------------
+* MB/s = 1,000,000 bytes/s
+* KB = 1000 bytes, KiB = 1024 bytes
+
+[Read]
+  SEQ   1MiB (Q=  8, T= 1):   1440.747 MB/s [   1374.0 IOPS] <  5817.49 us>
+  SEQ 128KiB (Q= 32, T= 1):   1468.224 MB/s [  11201.7 IOPS] <  2855.42 us>
+  RND   4KiB (Q= 32, T=16):    500.161 MB/s [ 122109.6 IOPS] <   523.95 us>
+  RND   4KiB (Q=  1, T= 1):     46.805 MB/s [  11426.9 IOPS] <    87.50 us>
+
+[Write]
+  SEQ   1MiB (Q=  8, T= 1):   1459.117 MB/s [   1391.5 IOPS] <  5285.74 us>
+  SEQ 128KiB (Q= 32, T= 1):   1291.575 MB/s [   9853.9 IOPS] <  2981.84 us>
+  RND   4KiB (Q= 32, T=16):     57.161 MB/s [  13955.4 IOPS] <  4029.65 us>
+  RND   4KiB (Q=  1, T= 1):     22.507 MB/s [   5494.9 IOPS] <   181.54 us>
+
+Profile: NVMe SSD
+   Test: 1 GiB (x1) [/var/folders/…/T]
+   Time: Measure 3 sec / Interval 0 sec
+   Date: 10/12/2026, 16:58:25
+     OS: macOS 27.2.1
+```
+
+## Modo terminal
+
+El mismo ejecutable funciona sin ventana:
+
+```bash
+/Applications/GlassDiskMark.app/Contents/MacOS/GlassDiskMark --cli --size 1024 --duration 5 --runs 3
+```
+
+| Opción | Por defecto | Descripción |
+|---|---|---|
+| `--dir RUTA` | carpeta temporal | Dónde crear el archivo de prueba |
+| `--size MiB` | `1024` | Tamaño del archivo de prueba |
+| `--duration S` | `5` | Segundos por prueba |
+| `--runs N` | `1` | Pasadas por prueba (se queda la mejor) |
+| `--preset default\|nvme` | `nvme` | Perfil de pruebas |
+| `--report` | — | Imprime el informe completo, en el mismo formato que **Copy** |
+
+```text
+GlassDiskMark · NVMe SSD · /var/folders/…/T · 1024 MiB · 2.0 s × 1
+Read  SEQ1M Q8T1           1416.17 MB/s        1351 IOPS    5915.2 µs
+Read  SEQ128K Q32T1        1449.28 MB/s       11057 IOPS    2892.0 µs
+Read  RND4K Q32T16          469.30 MB/s      114575 IOPS     558.3 µs
+Read  RND4K Q1T1             40.34 MB/s        9848 IOPS     101.5 µs
+Write SEQ1M Q8T1           1250.92 MB/s        1193 IOPS    5910.4 µs
+Write SEQ128K Q32T1        1303.01 MB/s        9941 IOPS    2847.2 µs
+Write RND4K Q32T16           49.22 MB/s       12016 IOPS    4233.4 µs
+Write RND4K Q1T1             22.65 MB/s        5529 IOPS     180.2 µs
+```
+
+## Cómo mide
+
+1. **Archivo de prueba**: crea un archivo oculto (`.glassdiskmark-<uuid>.tmp`) del tamaño elegido, lleno de datos aleatorios generados con `arc4random_buf`, y lo vuelca al disco con `F_FULLFSYNC`. En el disco interno se crea en la carpeta temporal del usuario, porque el volumen del sistema es de solo lectura.
+2. **Sin caché**: cada prueba abre el archivo con `F_NOCACHE`, de modo que las lecturas van al disco y no a la memoria.
+3. **Concurrencia**: macOS no tiene una E/S asíncrona aprovechable para esto, así que cada petición en vuelo es un hilo con `pread`/`pwrite` bloqueante. Una prueba QxTy usa `Q × Y` hilos, **con un máximo de 64**.
+4. **Patrones**: las pruebas secuenciales reparten bloques consecutivos con un contador atómico compartido; las aleatorias eligen posiciones alineadas con un generador SplitMix64 por hilo.
+5. **Tiempo**: cada prueba dura el tiempo configurado y se cronometra con `CLOCK_UPTIME_RAW`. En escritura, el tiempo incluye un `F_FULLFSYNC` final para vaciar la caché interna del disco.
+6. **Resultado**: bytes transferidos ÷ tiempo, en unidades decimales (1 MB/s = 1 000 000 bytes/s). Con varias pasadas se queda la mejor. La latencia es la media de lo que tarda cada operación.
+7. **Barra de nivel**: escala logarítmica (`0,168 + 0,166 · log10(MB/s)`), calibrada para que se llene en la misma proporción que en el programa original.
+
+## Limitaciones
+
+- **RND4K Q32T16** usa como máximo 64 peticiones simultáneas en lugar de 512. En la práctica basta para saturar los SSD de Apple.
+- **La escritura aleatoria 4K con cola profunda** puede salir más baja que en herramientas que usan E/S asíncrona, porque APFS serializa parte de las escrituras concurrentes sobre un mismo archivo.
+- La fuente es la del sistema (SF Pro), no Segoe UI.
+- Solo se compila para Apple Silicon (arm64).
+- Discos de red, exFAT o FAT32 pueden no admitir `F_FULLFSYNC`; en ese caso se usa `fsync`.
+- Otras tareas que usen el disco a la vez (descargas, copias de seguridad, Spotlight) bajan los resultados.
+
+## Estructura del proyecto
+
+```text
+GlassDiskMark/
+├── Sources/
+│   ├── main.swift         # Arranque: ventana o modo terminal (--cli)
+│   ├── Benchmark.swift    # Motor de pruebas: archivo de prueba, hilos, cronometraje
+│   ├── Model.swift        # Estado de la app, perfiles, volúmenes, informe de texto
+│   ├── Views.swift        # Interfaz SwiftUI y menús
+│   └── CLI.swift          # Modo terminal
+├── Resources/Info.plist
+├── tools/make_icon.swift  # Dibuja el icono en todos los tamaños
+├── docs/                  # Imágenes del README
+└── build.sh               # Compila, empaqueta y firma la .app
+```
+
+## Hoja de ruta
+
+- [ ] Binario universal (Intel + Apple Silicon).
+- [ ] Guardar los resultados como imagen.
+- [ ] Más perfiles (*Peak Performance*, *Real World Performance*).
+- [ ] Datos de prueba solo con ceros, como opción.
+- [ ] Mostrar el modelo y el estado SMART del disco.
+- [ ] Temas de color.
+
+## Créditos y aviso
+
+- La interfaz y el formato de las pruebas están **inspirados en [CrystalDiskMark](https://crystalmark.info/)**, de hiyohiyo (Crystal Dew World). GlassDiskMark **no está afiliado, respaldado ni patrocinado** por Crystal Dew World y **no contiene código** de CrystalDiskMark: está escrito desde cero en Swift.
+- *CrystalDiskMark*, *AmorphousDiskMark* y el resto de marcas citadas pertenecen a sus respectivos dueños.
+
+## Licencia
+
+Publicado bajo la [licencia MIT](LICENSE).
