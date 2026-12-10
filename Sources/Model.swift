@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-let appTitle = "GlassDiskMark 0.1.1 arm64"
+let appTitle = "GlassDiskMark 0.2 arm64"
 
 struct VolumeOption: Identifiable, Hashable {
     let id: String
@@ -28,6 +28,8 @@ enum DisplayUnit: String, CaseIterable, Identifiable {
 enum Preset: String, CaseIterable, Identifiable {
     case standard = "Default"
     case nvme = "NVMe SSD"
+    /// Pruebas aleatorias con el tamaño de página nativo de macOS en chips Apple (16 KB).
+    case macOS16K = "macOS (16K)"
 
     var id: String { rawValue }
 
@@ -39,6 +41,9 @@ enum Preset: String, CaseIterable, Identifiable {
         case .nvme:
             return [.seq(1 << 20, q: 8, t: 1), .seq(128 << 10, q: 32, t: 1),
                     .rnd(4 << 10, q: 32, t: 16), .rnd(4 << 10, q: 1, t: 1)]
+        case .macOS16K:
+            return [.seq(1 << 20, q: 8, t: 1), .seq(128 << 10, q: 32, t: 1),
+                    .rnd(16 << 10, q: 32, t: 16), .rnd(16 << 10, q: 1, t: 1)]
         }
     }
 }

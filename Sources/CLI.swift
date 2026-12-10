@@ -1,6 +1,6 @@
 import Foundation
 
-/// Modo terminal: `GlassDiskMark --cli [--dir ruta] [--size MiB] [--duration s] [--runs n] [--preset default|nvme] [--report]`
+/// Modo terminal: `GlassDiskMark --cli [--dir ruta] [--size MiB] [--duration s] [--runs n] [--preset default|nvme|macos16k] [--report]`
 enum CLI {
     static func run(_ args: [String]) -> Int32 {
         func value(_ name: String) -> String? {
@@ -11,7 +11,12 @@ enum CLI {
         let sizeMiB = Int(value("--size") ?? "") ?? 1024
         let duration = Double(value("--duration") ?? "") ?? 5
         let runs = Int(value("--runs") ?? "") ?? 1
-        let preset: Preset = value("--preset") == "default" ? .standard : .nvme
+        let preset: Preset
+        switch value("--preset") {
+        case "default": preset = .standard
+        case "macos16k": preset = .macOS16K
+        default: preset = .nvme
+        }
 
         let removed = DiskBenchmark.removeOrphans(in: [directory])
         if removed.files > 0 {

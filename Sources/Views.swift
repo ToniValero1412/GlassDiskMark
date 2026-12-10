@@ -242,11 +242,31 @@ private struct ResultCell: View {
         .padding(1)
         .frame(width: Look.cellWidth, height: Look.rowHeight)
         .overlay(Rectangle().strokeBorder(isActive ? Look.buttonBorder : Look.border, lineWidth: isActive ? 2 : 1))
-        .help(result.map {
-            String(format: "%.3f MB/s  [%.1f IOPS]  <%.2f us>", $0.megabytesPerSecond, $0.iops, $0.avgLatencyMicros)
-        } ?? "")
+        .help(tooltip(result))
+    }
+
+    private func tooltip(_ result: TestResult?) -> String {
+        var lines: [String] = []
+        if let result {
+            lines.append(String(format: "%.3f MB/s  [%.1f IOPS]  <%.2f us>",
+                                result.megabytesPerSecond, result.iops, result.avgLatencyMicros))
+        }
+        if key.write, model.specs.indices.contains(key.row), model.specs[key.row].blockSize < subPageLimit {
+            lines.append(subPageWriteNote)
+        }
+        return lines.joined(separator: "\n\n")
     }
 }
+
+/// En Apple Silicon, macOS trabaja con páginas de 16 KB: una escritura sin caché más pequeña
+/// obliga a leer, modificar y reescribir la página entera.
+private let subPageLimit = 16 << 10
+private let subPageWriteNote = """
+En Mac con chip Apple esta cifra sale baja por macOS, no por el disco: \
+el sistema usa páginas de 16 KB y, para escribir 4 KB sin caché, lee la página \
+entera, la modifica y la vuelve a escribir (unas 4 veces más trabajo). \
+Para ver el rendimiento aleatorio real del SSD, usa el perfil Settings → Profile → macOS (16K).
+"""
 
 // MARK: - Desplegable de estilo Windows (se abre como menú nativo de macOS)
 

@@ -11,7 +11,7 @@ El clásico de los benchmarks de Windows, traído al Mac.
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-4A90D9)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
 ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.1-lightgrey)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.2-lightgrey)
 
 <img src="docs/screenshot.png" width="720" alt="Ventana de GlassDiskMark con los resultados de las ocho pruebas">
 
@@ -27,7 +27,7 @@ Nace porque AmorphousDiskMark, la alternativa habitual en Mac, no está disponib
 
 ## Características
 
-- **8 pruebas por pasada**: 4 de lectura y 4 de escritura, con dos perfiles (ver [Pruebas](#pruebas)).
+- **8 pruebas por pasada**: 4 de lectura y 4 de escritura, con tres perfiles (ver [Pruebas](#pruebas)), incluido uno nativo de macOS que mide el rendimiento aleatorio real en Mac con chip Apple.
 - **Mediciones sin trampas**: la caché de macOS se desactiva (`F_NOCACHE`) y el archivo de prueba se llena de datos aleatorios, así que no hay compresión ni lecturas desde la RAM que inflen los números.
 - **Cualquier destino**: discos internos y externos, o una carpeta elegida a mano.
 - **Unidades intercambiables**: MB/s, GB/s, IOPS o latencia media en µs.
@@ -49,6 +49,8 @@ Nace porque AmorphousDiskMark, la alternativa habitual en Mac, no está disponib
 | **RND4K Q32T16** | 4 KiB | Aleatorio, 32 × 16 peticiones | Carga pesada en paralelo (perfil NVMe) |
 | **RND4K Q32T1** | 4 KiB | Aleatorio, 32 peticiones | Carga paralela moderada (perfil Default) |
 | **RND4K Q1T1** | 4 KiB | Aleatorio, 1 petición | **La más realista para el uso diario**: abrir apps, arrancar el sistema |
+| **RND16K Q32T16** | 16 KiB | Aleatorio, 32 × 16 peticiones | Carga paralela con el tamaño de página de macOS (perfil macOS) |
+| **RND16K Q1T1** | 16 KiB | Aleatorio, 1 petición | Uso diario con el tamaño de página de macOS (perfil macOS) |
 
 Perfiles, en el menú **Settings → Profile**:
 
@@ -56,8 +58,11 @@ Perfiles, en el menú **Settings → Profile**:
 |---|---|
 | **NVMe SSD** (por defecto) | SEQ1M Q8T1 · SEQ128K Q32T1 · RND4K Q32T16 · RND4K Q1T1 |
 | **Default** | SEQ1M Q8T1 · SEQ1M Q1T1 · RND4K Q32T1 · RND4K Q1T1 |
+| **macOS (16K)** | SEQ1M Q8T1 · SEQ128K Q32T1 · RND16K Q32T16 · RND16K Q1T1 |
 
 > **Q** es la profundidad de cola (peticiones en vuelo por hilo) y **T** el número de hilos.
+>
+> Los perfiles **NVMe SSD** y **Default** usan las mismas pruebas que CrystalDiskMark, para poder comparar. En un Mac con chip Apple, el perfil **macOS (16K)** refleja mejor lo que rinde el SSD en aleatorio: ver [por qué la escritura 4K sale baja en Mac](#por-qué-la-escritura-4k-sale-baja-en-mac).
 
 ## Requisitos
 
@@ -145,7 +150,7 @@ El mismo ejecutable funciona sin ventana:
 | `--size MiB` | `1024` | Tamaño del archivo de prueba |
 | `--duration S` | `5` | Segundos por prueba |
 | `--runs N` | `1` | Pasadas por prueba (se queda la mejor) |
-| `--preset default\|nvme` | `nvme` | Perfil de pruebas |
+| `--preset default\|nvme\|macos16k` | `nvme` | Perfil de pruebas |
 | `--report` | — | Imprime el informe completo, en el mismo formato que **Copy** |
 
 ```text
@@ -170,6 +175,34 @@ Write RND4K Q1T1             22.65 MB/s        5529 IOPS     180.2 µs
 6. **Resultado**: bytes transferidos ÷ tiempo, en unidades decimales (1 MB/s = 1 000 000 bytes/s). Con varias pasadas se queda la mejor. La latencia es la media de lo que tarda cada operación.
 7. **Barra de nivel**: escala logarítmica (`0,168 + 0,166 · log10(MB/s)`), calibrada para que se llene en la misma proporción que en el programa original.
 
+## Por qué la escritura 4K sale baja en Mac
+
+En un Mac con chip Apple, **RND4K en escritura** da cifras muy por debajo de lo que el mismo tipo de SSD saca en Windows. No es un fallo de medida ni del disco: es cómo trabaja macOS.
+
+macOS gestiona la memoria en **páginas de 16 KB**. Un benchmark escribe sin caché (`F_NOCACHE`) para medir el disco y no la RAM, y en ese modo macOS no puede mandar al disco un trozo de 4 KB suelto: **lee la página de 16 KB entera, la modifica y la vuelve a escribir**. Cada escritura de 4 KB se convierte en una lectura y una escritura de 16 KB.
+
+Medido en un MacBook con SSD de 256 GB (64 hilos, 3 s, contadores del propio disco):
+
+| Bloque | Resultado | El disco **leyó** | El disco escribió |
+|---|---|---|---|
+| 4 KiB | 16 300 IOPS · 67 MB/s | **927 MB**, en una prueba que solo escribe | 929 MB (~4,6 veces lo pedido) |
+| 16 KiB | 78 300 IOPS · 1283 MB/s | ~0 | lo pedido |
+
+Y el perfil completo, 4 KiB frente a 16 KiB, en escritura:
+
+| Prueba | 4 KiB | 16 KiB |
+|---|---|---|
+| RND Q32T16 | 57 MB/s · 14 000 IOPS | **833 MB/s · 50 900 IOPS** |
+| RND Q1T1 | 23 MB/s · latencia 182 µs | **385 MB/s · latencia 38 µs** |
+
+Se descartó que fuera otra cosa: repartir la prueba en 4, 16 o 64 archivos, dar a cada hilo su propio descriptor o usar 128 hilos no mejora el resultado. La única forma de escribir 4 KB directos, como hace Windows, sería escribir en el dispositivo sin pasar por el sistema de archivos, lo que exige permisos de administrador y destruiría los datos del disco.
+
+**En resumen:**
+- Para **comparar con resultados de CrystalDiskMark**, usa los perfiles **NVMe SSD** o **Default**, sabiendo que RND4K en escritura saldrá bajo.
+- Para **saber cuánto rinde de verdad tu SSD** en aleatorio en el Mac, usa **macOS (16K)**.
+- Las lecturas 4K no tienen este problema: macOS sí lee 4 KB sueltos sin caché.
+- Al pasar el ratón por una casilla de escritura RND4K, la app muestra esta explicación resumida.
+
 ## Antes de usarlo
 
 > [!WARNING]
@@ -184,7 +217,7 @@ Write RND4K Q1T1             22.65 MB/s        5529 IOPS     180.2 µs
 ## Limitaciones
 
 - **RND4K Q32T16** usa como máximo 64 peticiones simultáneas en lugar de 512. En la práctica basta para saturar los SSD de Apple.
-- **La escritura aleatoria 4K con cola profunda** puede salir más baja que en herramientas que usan E/S asíncrona, porque APFS serializa parte de las escrituras concurrentes sobre un mismo archivo.
+- **La escritura aleatoria 4K** sale mucho más baja que en Windows por las páginas de 16 KB de macOS (ver [la explicación](#por-qué-la-escritura-4k-sale-baja-en-mac)). El perfil **macOS (16K)** mide el rendimiento aleatorio real.
 - La fuente es la del sistema (SF Pro), no Segoe UI.
 - Solo se compila para Apple Silicon (arm64).
 - Discos de red, exFAT o FAT32 pueden no admitir `F_FULLFSYNC`; en ese caso se usa `fsync`.
