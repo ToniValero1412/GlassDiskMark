@@ -102,7 +102,46 @@ final class DiskBenchmark: @unchecked Sendable {
     init(config: BenchConfig, cancel: CancelToken) {
         self.config = config
         self.cancel = cancel
-        fileURL = config.directory.appendingPathComponent(".glassdiskmark-\(UUID().uuidString).tmp")
+        // El PID en el nombre permite saber después si el proceso que lo creó sigue vivo.
+        fileURL = config.directory.appendingPathComponent(
+            "\(Self.filePrefix)\(getpid())-\(UUID().uuidString)\(Self.fileSuffix)")
+    }
+
+    static let filePrefix = ".glassdiskmark-"
+    static let fileSuffix = ".tmp"
+    /// Prefijos de versiones anteriores (sin PID en el nombre).
+    private static let legacyPrefixes = [".velodisk-"]
+
+    /// Borra archivos de prueba que quedaron tras un cierre forzado. Solo toca los creados por
+    /// procesos que ya no existen, así que nunca interfiere con una prueba en marcha.
+    @discardableResult
+    static func removeOrphans(in directories: [URL]) -> (files: Int, bytes: Int64) {
+        var files = 0
+        var bytes: Int64 = 0
+        for directory in Set(directories.map(\.standardizedFileURL)) {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { continue }
+            for name in names where name.hasSuffix(fileSuffix) && isOrphan(name) {
+                let path = directory.appendingPathComponent(name).path
+                let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int64) ?? 0
+                if unlink(path) == 0 {
+                    files += 1
+                    bytes += size
+                }
+            }
+        }
+        return (files, bytes)
+    }
+
+    private static func isOrphan(_ name: String) -> Bool {
+        if legacyPrefixes.contains(where: name.hasPrefix) { return true }
+        guard name.hasPrefix(filePrefix) else { return false }
+        let rest = name.dropFirst(filePrefix.count)
+        guard let pid = rest.split(separator: "-").first.flatMap({ pid_t($0) }) else {
+            // Formato de la 0.1 (solo UUID): no se sabe qué proceso lo creó.
+            return true
+        }
+        // kill(pid, 0) no envía nada: solo comprueba si el proceso existe.
+        return kill(pid, 0) != 0 && errno == ESRCH
     }
 
     /// Crea el archivo de prueba lleno de datos aleatorios (no comprimibles).

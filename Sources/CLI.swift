@@ -13,6 +13,11 @@ enum CLI {
         let runs = Int(value("--runs") ?? "") ?? 1
         let preset: Preset = value("--preset") == "default" ? .standard : .nvme
 
+        let removed = DiskBenchmark.removeOrphans(in: [directory])
+        if removed.files > 0 {
+            fputs("Borrados \(removed.files) archivo(s) de prueba huérfanos (\(formatBytes(removed.bytes)))\n", stderr)
+        }
+
         let bench = DiskBenchmark(
             config: BenchConfig(directory: directory, fileSize: sizeMiB << 20, duration: duration, runs: runs),
             cancel: CancelToken()

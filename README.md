@@ -11,7 +11,7 @@ El clásico de los benchmarks de Windows, traído al Mac.
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-4A90D9)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
 ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1-lightgrey)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.1-lightgrey)
 
 <img src="docs/screenshot.png" width="720" alt="Ventana de GlassDiskMark con los resultados de las ocho pruebas">
 
@@ -36,7 +36,7 @@ Nace porque AmorphousDiskMark, la alternativa habitual en Mac, no está disponib
 - **Informe de texto** para copiar (⇧⌘C) o guardar (⌘S), con resultados, IOPS, latencias y configuración.
 - **Campo de comentario** para anotar el modelo de disco o el equipo.
 - **Modo terminal** para scripts y comparativas.
-- **Limpio**: el archivo temporal se borra al terminar, al detener la prueba o al salir.
+- **Limpio**: el archivo temporal se borra al terminar, al detener la prueba o al salir. Si la app se cierra de golpe, los restos se borran solos la próxima vez que se abre.
 - Un solo ejecutable de unos 550 KB, sin dependencias externas.
 
 ## Pruebas
@@ -162,13 +162,24 @@ Write RND4K Q1T1             22.65 MB/s        5529 IOPS     180.2 µs
 
 ## Cómo mide
 
-1. **Archivo de prueba**: crea un archivo oculto (`.glassdiskmark-<uuid>.tmp`) del tamaño elegido, lleno de datos aleatorios generados con `arc4random_buf`, y lo vuelca al disco con `F_FULLFSYNC`. En el disco interno se crea en la carpeta temporal del usuario, porque el volumen del sistema es de solo lectura.
+1. **Archivo de prueba**: crea un archivo oculto (`.glassdiskmark-<pid>-<uuid>.tmp`) del tamaño elegido, lleno de datos aleatorios generados con `arc4random_buf`, y lo vuelca al disco con `F_FULLFSYNC`. En el disco interno se crea en la carpeta temporal del usuario, porque el volumen del sistema es de solo lectura.
 2. **Sin caché**: cada prueba abre el archivo con `F_NOCACHE`, de modo que las lecturas van al disco y no a la memoria.
 3. **Concurrencia**: macOS no tiene una E/S asíncrona aprovechable para esto, así que cada petición en vuelo es un hilo con `pread`/`pwrite` bloqueante. Una prueba QxTy usa `Q × Y` hilos, **con un máximo de 64**.
 4. **Patrones**: las pruebas secuenciales reparten bloques consecutivos con un contador atómico compartido; las aleatorias eligen posiciones alineadas con un generador SplitMix64 por hilo.
 5. **Tiempo**: cada prueba dura el tiempo configurado y se cronometra con `CLOCK_UPTIME_RAW`. En escritura, el tiempo incluye un `F_FULLFSYNC` final para vaciar la caché interna del disco.
 6. **Resultado**: bytes transferidos ÷ tiempo, en unidades decimales (1 MB/s = 1 000 000 bytes/s). Con varias pasadas se queda la mejor. La latencia es la media de lo que tarda cada operación.
 7. **Barra de nivel**: escala logarítmica (`0,168 + 0,166 · log10(MB/s)`), calibrada para que se llene en la misma proporción que en el programa original.
+
+## Antes de usarlo
+
+> [!WARNING]
+> **Una ejecución completa puede escribir decenas de GB.** Cada prueba de escritura escribe sin parar durante todo el tiempo de medida (sobrescribiendo el archivo de prueba una y otra vez), así que lo escrito depende de la velocidad del disco, no del tamaño del archivo. Con la configuración por defecto (5 s × 3 pasadas), un SSD de ~1,3 GB/s recibe **unos 40 GB por ejecución**; uno más rápido, bastante más.
+>
+> Un SSD moderno aguanta cientos de terabytes escritos, así que unas pruebas de vez en cuando no le hacen nada, pero **no conviene ejecutarlo en bucle**, sobre todo en SSD pequeños, muy usados o memorias USB baratas. Para reducirlo, baja las pasadas a 1 o el tiempo de medida en *Settings → Measure Time*.
+
+- Cierra otras apps que usen mucho el disco (descargas, copias de seguridad, máquinas virtuales) o los resultados saldrán más bajos.
+- Deja al menos el tamaño del archivo de prueba + 512 MB libres; la app avisa si no hay espacio.
+- Los resultados son orientativos y **no son comparables uno a uno** con los de CrystalDiskMark en Windows (ver [Limitaciones](#limitaciones)).
 
 ## Limitaciones
 
@@ -204,10 +215,15 @@ GlassDiskMark/
 - [ ] Mostrar el modelo y el estado SMART del disco.
 - [ ] Temas de color.
 
+## Soporte
+
+Es un **proyecto personal**, publicado tal cual y **sin soporte garantizado**. Las incidencias y propuestas son bienvenidas, pero pueden tardar en atenderse o no atenderse.
+
 ## Créditos y aviso
 
 - La interfaz y el formato de las pruebas están **inspirados en [CrystalDiskMark](https://crystalmark.info/)**, de hiyohiyo (Crystal Dew World). GlassDiskMark **no está afiliado, respaldado ni patrocinado** por Crystal Dew World y **no contiene código** de CrystalDiskMark: está escrito desde cero en Swift.
 - *CrystalDiskMark*, *AmorphousDiskMark* y el resto de marcas citadas pertenecen a sus respectivos dueños.
+- El software se ofrece **sin garantía de ningún tipo** (ver la [licencia](LICENSE)): úsalo bajo tu responsabilidad.
 
 ## Licencia
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-let appTitle = "GlassDiskMark 0.1 arm64"
+let appTitle = "GlassDiskMark 0.1.1 arm64"
 
 struct VolumeOption: Identifiable, Hashable {
     let id: String
@@ -111,6 +111,9 @@ final class BenchModel: ObservableObject {
 
     init() {
         refreshVolumes()
+        // Limpia restos de pruebas interrumpidas por un cierre forzado, sin bloquear la ventana.
+        let directories = volumes.map(\.testDirectory)
+        Thread.detachNewThread { DiskBenchmark.removeOrphans(in: directories) }
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
