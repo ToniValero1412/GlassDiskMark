@@ -1,7 +1,13 @@
 import SwiftUI
 import AppKit
 
-let appTitle = "GlassDiskMark 0.2 arm64"
+let appVersion = "0.3"
+#if arch(arm64)
+let appArch = "arm64"
+#else
+let appArch = "x64"
+#endif
+let appTitle = "GlassDiskMark \(appVersion) \(appArch)"
 
 struct VolumeOption: Identifiable, Hashable {
     let id: String
@@ -9,6 +15,8 @@ struct VolumeOption: Identifiable, Hashable {
     let testDirectory: URL
     let free: Int64?
     let total: Int64?
+    /// Modelo del disco físico, p. ej. "APPLE SSD AP0256Z [Apple Fabric, Internal, SSD]".
+    var drive: String? = nil
 
     /// Como en Windows: "Macintosh HD 27% (61/228GiB)"
     var label: String {
@@ -151,7 +159,8 @@ final class BenchModel: ObservableObject {
                 name: v.volumeLocalizedName ?? url.lastPathComponent,
                 testDirectory: isRoot ? FileManager.default.temporaryDirectory : url,
                 free: v.volumeAvailableCapacityForImportantUsage ?? v.volumeAvailableCapacity.map(Int64.init),
-                total: v.volumeTotalCapacity.map(Int64.init)
+                total: v.volumeTotalCapacity.map(Int64.init),
+                drive: DriveInfo.forPath(url.path)?.description
             )
             if isRoot { list.insert(option, at: 0) } else { list.append(option) }
         }
@@ -176,7 +185,8 @@ final class BenchModel: ObservableObject {
             name: url.path,
             testDirectory: url,
             free: v?.volumeAvailableCapacityForImportantUsage ?? v?.volumeAvailableCapacity.map(Int64.init),
-            total: v?.volumeTotalCapacity.map(Int64.init)
+            total: v?.volumeTotalCapacity.map(Int64.init),
+            drive: DriveInfo.forPath(url.path)?.description
         )
         customFolder = folder
         refreshVolumes()
@@ -271,7 +281,8 @@ final class BenchModel: ObservableObject {
     var reportText: String {
         makeReport(specs: specs, results: { self.results[CellKey(row: $0, write: $1)] },
                    profile: preset.rawValue, sizeMiB: sizeMiB, runs: runs,
-                   target: selectedVolume?.label ?? "", duration: duration, interval: interval,
+                   target: selectedVolume?.label ?? "", drive: selectedVolume?.drive,
+                   duration: duration, interval: interval,
                    date: lastRunDate ?? Date(), comment: comment)
     }
 
@@ -288,12 +299,39 @@ final class BenchModel: ObservableObject {
         do { try reportText.write(to: url, atomically: true, encoding: .utf8) }
         catch { errorMessage = error.localizedDescription }
     }
+
+    /// Guarda la ventana (con su barra de título) como PNG, igual que "Save (Image)" del original.
+    /// Se dibuja la propia ventana, así que no hace falta permiso de grabación de pantalla.
+    func saveImage() {
+        guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) })
+        else { errorMessage = "Could not capture the window."; return }
+        window.makeFirstResponder(nil)   // sin el cursor parpadeando en el comentario
+        window.displayIfNeeded()
+        guard let png = Self.snapshot(of: window) else {
+            errorMessage = "Could not capture the window."
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "GlassDiskMark_\(Date().formatted(.iso8601.year().month().day())).png"
+        panel.allowedContentTypes = [.png]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try png.write(to: url, options: .atomic) }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    static func snapshot(of window: NSWindow) -> Data? {
+        // La supervista del contenido es el marco de la ventana: incluye la barra de título.
+        guard let view = window.contentView?.superview ?? window.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep.representation(using: .png, properties: [:])
+    }
 }
 
 
 /// Informe de texto con el mismo formato que el original (lo usan la ventana y `--cli --report`).
 func makeReport(specs: [TestSpec], results: (Int, Bool) -> TestResult?, profile: String,
-                sizeMiB: Int, runs: Int, target: String, duration: Double, interval: Double,
+                sizeMiB: Int, runs: Int, target: String, drive: String?, duration: Double, interval: Double,
                 date: Date, comment: String) -> String {
     let line = String(repeating: "-", count: 78)
     func row(_ spec: TestSpec, _ r: TestResult?) -> String {
@@ -324,6 +362,9 @@ func makeReport(specs: [TestSpec], results: (Int, Bool) -> TestResult?, profile:
         "",
         "Profile: \(profile)",
         "   Test: \(size) (x\(runs)) [\(target)]",
+    ]
+    if let drive { out.append("  Drive: \(drive)") }
+    out += [
         "   Time: Measure \(Int(duration)) sec / Interval \(Int(interval)) sec",
         "   Date: \(stamp)",
         "     OS: macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",

@@ -7,8 +7,14 @@ APP=build/GlassDiskMark.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-swiftc -O -swift-version 5 -target arm64-apple-macosx15.0 \
-    Sources/*.swift -o "$APP/Contents/MacOS/GlassDiskMark"
+# Binario universal: Apple Silicon (arm64) + Intel (x86_64).
+mkdir -p build/obj
+for ARCH in arm64 x86_64; do
+    swiftc -O -swift-version 5 -target "$ARCH-apple-macosx15.0" \
+        Sources/*.swift -o "build/obj/GlassDiskMark-$ARCH"
+done
+lipo -create build/obj/GlassDiskMark-arm64 build/obj/GlassDiskMark-x86_64 \
+    -output "$APP/Contents/MacOS/GlassDiskMark"
 
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 

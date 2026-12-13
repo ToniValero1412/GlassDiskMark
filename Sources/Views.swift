@@ -46,6 +46,8 @@ struct GlassDiskMarkApp: App {
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("Save (Text)…") { model.saveText() }
                     .keyboardShortcut("s")
+                Button("Save (Image)…") { model.saveImage() }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
             }
             CommandMenu("Settings") {
                 Picker("Profile", selection: $model.preset) {
@@ -157,6 +159,7 @@ struct ContentView: View {
             ComboBox(text: model.selectedVolume?.label ?? "", width: 281, items: model.volumes.map { v in
                 .init(title: v.label, checked: v.id == model.selectedVolumeID) { model.selectedVolumeID = v.id }
             } + [.init(title: "Select Folder", checked: false) { model.chooseFolder() }])
+            .help(model.selectedVolume?.drive ?? "")
             ComboBox(text: model.unit.rawValue, width: 101, items: DisplayUnit.allCases.map { u in
                 .init(title: u.rawValue, checked: u == model.unit) { model.unit = u }
             })
@@ -220,10 +223,17 @@ private struct ResultCell: View {
     let key: CellKey
 
     var body: some View {
+        // SwiftUI solo muestra avisos (`.help`) sobre controles: la casilla es un botón que no hace nada.
+        Button {} label: { cell }
+            .buttonStyle(InertButtonStyle())
+            .help(tooltip(model.results[key]))
+    }
+
+    private var cell: some View {
         let result = model.results[key]
         let isActive = model.active == key
 
-        ZStack(alignment: .leading) {
+        return ZStack(alignment: .leading) {
             Look.field
             if let result {
                 LinearGradient(colors: [Look.meterTop, Look.meterBottom], startPoint: .top, endPoint: .bottom)
@@ -242,7 +252,6 @@ private struct ResultCell: View {
         .padding(1)
         .frame(width: Look.cellWidth, height: Look.rowHeight)
         .overlay(Rectangle().strokeBorder(isActive ? Look.buttonBorder : Look.border, lineWidth: isActive ? 2 : 1))
-        .help(tooltip(result))
     }
 
     private func tooltip(_ result: TestResult?) -> String {
@@ -256,6 +265,11 @@ private struct ResultCell: View {
         }
         return lines.joined(separator: "\n\n")
     }
+}
+
+/// Estilo de botón sin ninguna reacción visual al pulsarlo.
+private struct InertButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 /// En Apple Silicon, macOS trabaja con páginas de 16 KB: una escritura sin caché más pequeña

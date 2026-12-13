@@ -48,6 +48,7 @@ enum CLI {
             if report {
                 print(makeReport(specs: preset.specs, results: { results[CellKey(row: $0, write: $1)] },
                                  profile: preset.rawValue, sizeMiB: sizeMiB, runs: runs, target: directory.path,
+                                 drive: DriveInfo.forPath(directory.path)?.description,
                                  duration: duration, interval: 0, date: Date(), comment: ""), terminator: "")
             }
         } catch {

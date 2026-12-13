@@ -8,10 +8,10 @@
 El clásico de los benchmarks de Windows, traído al Mac.
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
-![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-4A90D9)
+![Universal](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-4A90D9)
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
 ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.2-lightgrey)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.3-lightgrey)
 
 <img src="docs/screenshot.png" width="720" alt="Ventana de GlassDiskMark con los resultados de las ocho pruebas">
 
@@ -33,11 +33,13 @@ Nace porque AmorphousDiskMark, la alternativa habitual en Mac, no está disponib
 - **Unidades intercambiables**: MB/s, GB/s, IOPS o latencia media en µs.
 - **Varias pasadas por prueba** (1–9); se queda la mejor.
 - **Progreso en el título de la ventana** (`Preparing… 45%`, `RND4K Q1T1 [Read] (2/3)`).
-- **Informe de texto** para copiar (⇧⌘C) o guardar (⌘S), con resultados, IOPS, latencias y configuración.
+- **Informe de texto** para copiar (⇧⌘C) o guardar (⌘S), con resultados, IOPS, latencias, configuración y modelo del disco.
+- **Captura como imagen** (⇧⌘S): guarda la ventana con los resultados en PNG, lista para compartir. No pide permiso de grabación de pantalla.
+- **Modelo del disco** (por ejemplo `APPLE SSD AP0256Z`) al pasar el ratón por el desplegable de discos y en el informe. El número de serie no se muestra nunca.
 - **Campo de comentario** para anotar el modelo de disco o el equipo.
 - **Modo terminal** para scripts y comparativas.
 - **Limpio**: el archivo temporal se borra al terminar, al detener la prueba o al salir. Si la app se cierra de golpe, los restos se borran solos la próxima vez que se abre.
-- Un solo ejecutable de unos 550 KB, sin dependencias externas.
+- **Binario universal**: funciona en Mac con Apple Silicon e Intel. Un solo ejecutable de unos 1,2 MB, sin dependencias externas.
 
 ## Pruebas
 
@@ -67,7 +69,7 @@ Perfiles, en el menú **Settings → Profile**:
 ## Requisitos
 
 - macOS 15 Sequoia o posterior.
-- Mac con Apple Silicon (M1 o posterior).
+- Mac con Apple Silicon o Intel. La parte Intel se ha probado con Rosetta, no en un Mac Intel real.
 - Para compilar: las **herramientas de línea de comandos de Apple** (no hace falta Xcode completo). Si no las tienes, instálalas con:
 
   ```bash
@@ -82,20 +84,30 @@ cd GlassDiskMark
 ./build.sh
 ```
 
-El script compila con `swiftc`, genera el icono, monta `build/GlassDiskMark.app` y la firma localmente. Para instalarla:
+El script compila con `swiftc` para Apple Silicon e Intel, une las dos versiones en un binario universal, genera el icono, monta `build/GlassDiskMark.app` y la firma localmente. Para instalarla:
 
 ```bash
 cp -R build/GlassDiskMark.app /Applications/
 ```
 
-> Al compilarla tú mismo no aparece el aviso de Gatekeeper. Si alguien te pasa la `.app` ya compilada, la primera vez ábrela con clic derecho → **Abrir**.
+> Al compilarla tú mismo no aparece el aviso de Gatekeeper.
+
+### Descargar la app ya compilada
+
+En [Releases](https://github.com/ToniValero1412/GlassDiskMark/releases) está el `.zip` con la app. No está firmada con un certificado de Apple ni notarizada, así que macOS la bloquea la primera vez:
+
+1. Descomprime el `.zip` y mueve **GlassDiskMark.app** a Aplicaciones.
+2. Ábrela. macOS dirá que no puede comprobar el desarrollador: pulsa **Hecho**.
+3. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso de GlassDiskMark y pulsa **Abrir igualmente**.
+
+Solo hace falta la primera vez. Si prefieres no hacerlo, compílala tú mismo con los pasos de arriba.
 
 ## Uso
 
 1. Elige el **número de pasadas**, el **tamaño del archivo de prueba** y el **disco** en los desplegables de arriba.
 2. Pulsa **All** para lanzar todas las pruebas, o el botón de una fila para lanzar solo esa.
 3. Mientras corre, **All** pasa a ser **Stop**.
-4. Pasa el ratón por una casilla para ver MB/s, IOPS y latencia a la vez.
+4. Pasa el ratón por una casilla para ver MB/s, IOPS y latencia a la vez, y por el desplegable de discos para ver el modelo del disco.
 
 | Atajo | Acción |
 |---|---|
@@ -103,36 +115,38 @@ cp -R build/GlassDiskMark.app /Applications/
 | ⌘. | Detener |
 | ⇧⌘C | Copiar el informe de resultados |
 | ⌘S | Guardar el informe como texto |
+| ⇧⌘S | Guardar la ventana como imagen PNG |
 
 En **Settings** también se ajustan el tiempo de medida de cada prueba (*Measure Time*, por defecto 5 s) y la pausa entre pruebas (*Interval Time*, por defecto 1 s).
 
 ### Ejemplo de informe
 
-Así queda el informe de un MacBook con SSD interno de 256 GB:
+El informe de la captura de arriba, de un MacBook con SSD interno de 256 GB (con 1 s por prueba para escribir menos en el SSD):
 
 ```text
 ------------------------------------------------------------------------------
-GlassDiskMark 0.1 arm64
+GlassDiskMark 0.3 arm64
 ------------------------------------------------------------------------------
 * MB/s = 1,000,000 bytes/s
 * KB = 1000 bytes, KiB = 1024 bytes
 
 [Read]
-  SEQ   1MiB (Q=  8, T= 1):   1440.747 MB/s [   1374.0 IOPS] <  5817.49 us>
-  SEQ 128KiB (Q= 32, T= 1):   1468.224 MB/s [  11201.7 IOPS] <  2855.42 us>
-  RND   4KiB (Q= 32, T=16):    500.161 MB/s [ 122109.6 IOPS] <   523.95 us>
-  RND   4KiB (Q=  1, T= 1):     46.805 MB/s [  11426.9 IOPS] <    87.50 us>
+  SEQ   1MiB (Q=  8, T= 1):   1740.362 MB/s [   1659.7 IOPS] <  4809.30 us>
+  SEQ 128KiB (Q= 32, T= 1):   1753.350 MB/s [  13377.0 IOPS] <  2389.63 us>
+  RND   4KiB (Q= 32, T=16):    638.520 MB/s [ 155888.6 IOPS] <   407.15 us>
+  RND   4KiB (Q=  1, T= 1):     57.346 MB/s [  14000.4 IOPS] <    71.41 us>
 
 [Write]
-  SEQ   1MiB (Q=  8, T= 1):   1459.117 MB/s [   1391.5 IOPS] <  5285.74 us>
-  SEQ 128KiB (Q= 32, T= 1):   1291.575 MB/s [   9853.9 IOPS] <  2981.84 us>
-  RND   4KiB (Q= 32, T=16):     57.161 MB/s [  13955.4 IOPS] <  4029.65 us>
-  RND   4KiB (Q=  1, T= 1):     22.507 MB/s [   5494.9 IOPS] <   181.54 us>
+  SEQ   1MiB (Q=  8, T= 1):   1534.386 MB/s [   1463.3 IOPS] <  4346.64 us>
+  SEQ 128KiB (Q= 32, T= 1):   1410.183 MB/s [  10758.8 IOPS] <  2380.29 us>
+  RND   4KiB (Q= 32, T=16):     82.307 MB/s [  20094.5 IOPS] <  2884.09 us>
+  RND   4KiB (Q=  1, T= 1):     26.824 MB/s [   6548.7 IOPS] <   151.68 us>
 
 Profile: NVMe SSD
-   Test: 1 GiB (x1) [/var/folders/…/T]
-   Time: Measure 3 sec / Interval 0 sec
-   Date: 10/12/2026, 16:58:25
+   Test: 1 GiB (x3) [Macintosh HD 28% (64/228GiB)]
+  Drive: APPLE SSD AP0256Z [Apple Fabric, Internal, SSD]
+   Time: Measure 1 sec / Interval 1 sec
+   Date: 13/12/2026, 23:25:47
      OS: macOS 27.2.1
 ```
 
@@ -219,7 +233,7 @@ Se descartó que fuera otra cosa: repartir la prueba en 4, 16 o 64 archivos, dar
 - **RND4K Q32T16** usa como máximo 64 peticiones simultáneas en lugar de 512. En la práctica basta para saturar los SSD de Apple.
 - **La escritura aleatoria 4K** sale mucho más baja que en Windows por las páginas de 16 KB de macOS (ver [la explicación](#por-qué-la-escritura-4k-sale-baja-en-mac)). El perfil **macOS (16K)** mide el rendimiento aleatorio real.
 - La fuente es la del sistema (SF Pro), no Segoe UI.
-- Solo se compila para Apple Silicon (arm64).
+- La versión Intel solo se ha probado con Rosetta en un Mac con Apple Silicon.
 - Discos de red, exFAT o FAT32 pueden no admitir `F_FULLFSYNC`; en ese caso se usa `fsync`.
 - Otras tareas que usen el disco a la vez (descargas, copias de seguridad, Spotlight) bajan los resultados.
 
@@ -232,6 +246,7 @@ GlassDiskMark/
 │   ├── Benchmark.swift    # Motor de pruebas: archivo de prueba, hilos, cronometraje
 │   ├── Model.swift        # Estado de la app, perfiles, volúmenes, informe de texto
 │   ├── Views.swift        # Interfaz SwiftUI y menús
+│   ├── DriveInfo.swift    # Modelo del disco físico (IOKit)
 │   └── CLI.swift          # Modo terminal
 ├── Resources/Info.plist
 ├── tools/make_icon.swift  # Dibuja el icono en todos los tamaños
@@ -241,11 +256,12 @@ GlassDiskMark/
 
 ## Hoja de ruta
 
-- [ ] Binario universal (Intel + Apple Silicon).
-- [ ] Guardar los resultados como imagen.
+- [x] Binario universal (Intel + Apple Silicon).
+- [x] Guardar los resultados como imagen.
 - [ ] Más perfiles (*Peak Performance*, *Real World Performance*).
 - [ ] Datos de prueba solo con ceros, como opción.
-- [ ] Mostrar el modelo y el estado SMART del disco.
+- [x] Mostrar el modelo del disco.
+- [ ] Mostrar el estado SMART del disco.
 - [ ] Temas de color.
 
 ## Soporte
