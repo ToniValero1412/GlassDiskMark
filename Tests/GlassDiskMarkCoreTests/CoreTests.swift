@@ -114,6 +114,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(entry.map { displayName(mountPoint: $0.mountPoint) }, "MI DISCO")
         XCTAssertEqual(displayName(mountPoint: "/"), "/")
         XCTAssertEqual(displayName(mountPoint: "/mnt/datos"), "/mnt/datos")
+        XCTAssertEqual(unescapeUdev("MI\\x20DISCO"), "MI DISCO")
+        XCTAssertEqual(unescapeUdev("Datos"), "Datos")
     }
 
     func testMemoryFilesystemIsRejected() throws {

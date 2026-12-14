@@ -72,13 +72,18 @@ public func listVolumes() -> [VolumeOption] {
         }) else { continue }
 
         let capacity = volumeCapacity(mp)
+        let drive = DriveInfo.forPath(mp)
+        // Como "Macintosh HD" en Mac: la etiqueta del volumen; si el del sistema no tiene, el modelo del disco.
+        let name = filesystemLabel(source: entry.source)
+            ?? (mp == "/" ? drive?.model : nil)
+            ?? displayName(mountPoint: mp)
         let option = VolumeOption(
             id: mp,
-            name: displayName(mountPoint: mp),
+            name: name,
             testDirectory: URL(fileURLWithPath: directory, isDirectory: true),
             free: capacity?.free,
             total: capacity?.total,
-            drive: DriveInfo.forPath(mp)?.description
+            drive: drive?.description
         )
         if mp == "/" { volumes.insert(option, at: 0) } else { volumes.append(option) }
     }
@@ -91,6 +96,37 @@ public func folderVolume(_ url: URL) -> VolumeOption {
     return VolumeOption(id: "folder:" + url.path, name: url.path, testDirectory: url,
                         free: capacity?.free, total: capacity?.total,
                         drive: DriveInfo.forPath(url.path)?.description)
+}
+
+/// Etiqueta del sistema de archivos (la de /dev/disk/by-label), p. ej. "MI DISCO".
+func filesystemLabel(source: String) -> String? {
+    guard source.hasPrefix("/dev/") else { return nil }
+    let device = URL(fileURLWithPath: source).resolvingSymlinksInPath().path
+    let directory = "/dev/disk/by-label"
+    guard let labels = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return nil }
+    for label in labels.sorted()
+    where URL(fileURLWithPath: "\(directory)/\(label)").resolvingSymlinksInPath().path == device {
+        return unescapeUdev(label)
+    }
+    return nil
+}
+
+/// udev escribe los caracteres especiales de las etiquetas como \xHH ("MI\x20DISCO").
+func unescapeUdev(_ text: String) -> String {
+    guard text.contains("\\x") else { return text }
+    var bytes: [UInt8] = []
+    var rest = Array(text.utf8)[...]
+    while let c = rest.first {
+        if c == UInt8(ascii: "\\"), rest.count >= 4, rest.dropFirst().first == UInt8(ascii: "x"),
+           let value = UInt8(String(decoding: rest.dropFirst(2).prefix(2), as: UTF8.self), radix: 16) {
+            bytes.append(value)
+            rest = rest.dropFirst(4)
+        } else {
+            bytes.append(c)
+            rest = rest.dropFirst()
+        }
+    }
+    return String(decoding: bytes, as: UTF8.self)
 }
 
 /// "/" se queda tal cual; los discos externos (/media/usuario/ETIQUETA) se muestran por su etiqueta.

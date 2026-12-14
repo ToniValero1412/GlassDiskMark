@@ -11,3 +11,4 @@ Terminal=false
 Categories=System;Utility;GTK;
 Keywords=disk;benchmark;ssd;nvme;speed;crystaldiskmark;disco;velocidad;
 StartupNotify=true
+StartupWMClass=glassdiskmark

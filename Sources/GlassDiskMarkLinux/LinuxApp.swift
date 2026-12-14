@@ -63,6 +63,7 @@ final class LinuxApp {
     private var readHeader: Widget!
     private var writeHeader: Widget!
     private var combos: [String: (button: Widget, label: Widget)] = [:]
+    private var comboWidths: [String: Int32] = [:]
     private var commentEntry: Widget!
     private var actions: [String: OpaquePointer] = [:]
 
@@ -71,6 +72,7 @@ final class LinuxApp {
 
     init(options: LaunchOptions) {
         self.options = options
+        g_set_application_name("GlassDiskMark")
         app = gtk_application_new(appID, GApplicationFlags(rawValue: 0))
         sizeMiB = options.sizeMiB ?? sizeMiB
         runs = options.runs ?? runs
@@ -253,6 +255,7 @@ final class LinuxApp {
         for (name, width) in [("runs", 59), ("size", 119), ("volume", 281), ("unit", 101)] as [(String, Int32)] {
             let combo = makeCombo(width: width)
             combos[name] = combo
+            comboWidths[name] = width
             gtk_box_append(cast(comboRow), combo.button)
         }
         makeComboMenus()
@@ -402,8 +405,11 @@ final class LinuxApp {
               let volumeCombo = combos["volume"], let unitCombo = combos["unit"] else { return }
         gtk_label_set_text(opaque(runsCombo.label), "\(runs)")
         gtk_label_set_text(opaque(sizeCombo.label), sizeLabel(sizeMiB))
-        gtk_label_set_text(opaque(volumeCombo.label), selectedVolume?.label ?? "")
-        gtk_widget_set_tooltip_text(volumeCombo.button, selectedVolume?.drive)
+        // Espacio para el texto: el ancho del botón menos márgenes, separación y flecha.
+        let available = (comboWidths["volume"] ?? 281) - 41
+        gdm_label_set_fitted_text(volumeCombo.label, selectedVolume?.label ?? "", available)
+        let tooltip = [selectedVolume?.label, selectedVolume?.drive].compactMap { $0 }.joined(separator: "\n")
+        gtk_widget_set_tooltip_text(volumeCombo.button, tooltip.isEmpty ? nil : tooltip)
         gtk_label_set_text(opaque(unitCombo.label), unit.rawValue)
     }
 

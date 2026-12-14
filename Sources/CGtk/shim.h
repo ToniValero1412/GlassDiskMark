@@ -60,6 +60,24 @@ static inline void gdm_layout_set_font(PangoLayout *layout, double pixels) {
     pango_attr_list_unref(attrs);
 }
 
+/// Pone el texto del desplegable y, si no cabe en `available` píxeles, lo reduce (hasta el 70 %,
+/// como minimumScaleFactor en Mac); si aun así no cabe, GTK lo recorta con "…".
+static inline void gdm_label_set_fitted_text(GtkWidget *label, const char *text, int available) {
+    gtk_label_set_text(GTK_LABEL(label), text);
+    gtk_label_set_attributes(GTK_LABEL(label), NULL);
+    PangoLayout *layout = gtk_widget_create_pango_layout(label, text);
+    int width = 0;
+    pango_layout_get_pixel_size(layout, &width, NULL);
+    g_object_unref(layout);
+    if (width > available && width > 0) {
+        double scale = (double)available / width;
+        PangoAttrList *attrs = pango_attr_list_new();
+        pango_attr_list_insert(attrs, pango_attr_scale_new(scale < 0.7 ? 0.7 : scale));
+        gtk_label_set_attributes(GTK_LABEL(label), attrs);
+        pango_attr_list_unref(attrs);
+    }
+}
+
 // MARK: - Diálogos de archivo (GtkFileDialog desde GTK 4.10; antes, GtkFileChooserNative)
 
 typedef struct {
