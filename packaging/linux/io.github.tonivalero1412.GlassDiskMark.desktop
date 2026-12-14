@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=GlassDiskMark
+GenericName=Disk Benchmark
+GenericName[es]=Medidor de velocidad de disco
+Comment=Measure the read and write speed of your disks
+Comment[es]=Mide la velocidad de lectura y escritura de tus discos
+Exec=glassdiskmark
+Icon=io.github.tonivalero1412.GlassDiskMark
+Terminal=false
+Categories=System;Utility;GTK;
+Keywords=disk;benchmark;ssd;nvme;speed;crystaldiskmark;disco;velocidad;
+StartupNotify=true
+StartupWMClass=glassdiskmark
