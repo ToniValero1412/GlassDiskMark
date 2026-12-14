@@ -19,7 +19,7 @@ jobs:
     name: macOS (universal)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: swift --version
       - name: Pruebas del motor
         run: swift test
@@ -33,7 +33,7 @@ jobs:
         run: |
           VERSION=$(sed -n 's/^public let appVersion = "\(.*\)"$/\1/p' Sources/GlassDiskMarkCore/Profiles.swift)
           ditto -c -k --keepParent build/GlassDiskMark.app "build/GlassDiskMark-$VERSION-macos-universal.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: build/GlassDiskMark-*-macos-universal.zip
@@ -44,7 +44,7 @@ jobs:
     # Ubuntu 22.04: el binario funciona en distribuciones con glibc 2.35 / GTK 4.6 o posteriores.
     container: swift:6.4-jammy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencias
         run: |
           apt-get update -qq
@@ -62,13 +62,13 @@ jobs:
             build/linux/glassdiskmark-*/bin/glassdiskmark --dir "$GITHUB_WORKSPACE" \
             --size 64 --runs 1 --duration 0.5 --autorun --screenshot linux-window.png
           test -s linux-window.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: |
             build/glassdiskmark-*.tar.gz
             build/glassdiskmark_*.deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-screenshot
           path: linux-window.png
@@ -79,7 +79,7 @@ jobs:
     # Aún sin probar en un Windows real: un fallo aquí no bloquea el resto.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@v0.5.1
         with:
           swift-version: swift-6.4.3-release
@@ -100,7 +100,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: "{macos,linux}"
