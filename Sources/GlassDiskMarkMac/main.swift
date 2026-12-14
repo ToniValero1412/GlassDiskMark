@@ -1,4 +1,5 @@
 import Foundation
+import GlassDiskMarkCore
 
 let arguments = CommandLine.arguments
 if arguments.contains("--cli") {

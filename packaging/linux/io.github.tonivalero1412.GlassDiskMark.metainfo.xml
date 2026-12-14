@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tonivalero1412.GlassDiskMark</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>GlassDiskMark</name>
+  <summary>Measure the read and write speed of your disks</summary>
+  <summary xml:lang="es">Mide la velocidad de lectura y escritura de tus discos</summary>
+  <description>
+    <p>
+      Disk benchmark with the classic sequential and random 4K tests, with and without a deep queue.
+      The test file is filled with random data and read and written without the system cache (O_DIRECT),
+      so the results measure the disk and not the RAM.
+    </p>
+    <p xml:lang="es">
+      Medidor de velocidad de disco con las pruebas clásicas secuenciales y aleatorias 4K, con cola
+      profunda y sin ella. El archivo de prueba se llena de datos aleatorios y se lee y escribe sin la
+      caché del sistema (O_DIRECT), así que mide el disco y no la RAM.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.tonivalero1412.GlassDiskMark.desktop</launchable>
+  <url type="homepage">https://github.com/ToniValero1412/GlassDiskMark</url>
+  <url type="bugtracker">https://github.com/ToniValero1412/GlassDiskMark/issues</url>
+  <developer id="io.github.tonivalero1412">
+    <name>ToniValero1412</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.4" date="2026-12-14">
+      <description>
+        <p>First Linux version (GTK 4).</p>
+      </description>
+    </release>
+  </releases>
+</component>

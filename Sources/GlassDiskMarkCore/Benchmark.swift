@@ -1,73 +1,97 @@
 import Foundation
-import Darwin
 import Synchronization
 
 /// Una prueba: secuencial o aleatoria, tamaño de bloque, profundidad de cola (Q) e hilos (T).
-struct TestSpec: Hashable, Sendable {
-    var sequential: Bool
-    var blockSize: Int
-    var queues: Int
-    var threads: Int
+public struct TestSpec: Hashable, Sendable {
+    public var sequential: Bool
+    public var blockSize: Int
+    public var queues: Int
+    public var threads: Int
 
-    static func seq(_ blockSize: Int, q: Int, t: Int) -> TestSpec {
+    public init(sequential: Bool, blockSize: Int, queues: Int, threads: Int) {
+        self.sequential = sequential
+        self.blockSize = blockSize
+        self.queues = queues
+        self.threads = threads
+    }
+
+    public static func seq(_ blockSize: Int, q: Int, t: Int) -> TestSpec {
         TestSpec(sequential: true, blockSize: blockSize, queues: q, threads: t)
     }
-    static func rnd(_ blockSize: Int, q: Int, t: Int) -> TestSpec {
+    public static func rnd(_ blockSize: Int, q: Int, t: Int) -> TestSpec {
         TestSpec(sequential: false, blockSize: blockSize, queues: q, threads: t)
     }
 
-    var sizeName: String { blockSize >= 1 << 20 ? "\(blockSize >> 20)M" : "\(blockSize >> 10)K" }
-    var title: String { (sequential ? "SEQ" : "RND") + sizeName }
-    var detail: String { "Q\(queues)T\(threads)" }
+    public var sizeName: String { blockSize >= 1 << 20 ? "\(blockSize >> 20)M" : "\(blockSize >> 10)K" }
+    public var title: String { (sequential ? "SEQ" : "RND") + sizeName }
+    public var detail: String { "Q\(queues)T\(threads)" }
 
-    /// macOS no tiene E/S asíncrona útil para esto: cada petición en vuelo es un hilo
-    /// con E/S bloqueante. Se limita a 64, que basta para saturar un SSD NVMe.
-    var workers: Int { min(queues * threads, 64) }
+    /// Cada petición en vuelo es un hilo con E/S bloqueante (macOS no tiene E/S asíncrona útil
+    /// para esto). Se limita a 64, que basta para saturar un SSD NVMe.
+    public var workers: Int { min(queues * threads, 64) }
 }
 
-struct TestResult: Sendable, Equatable {
-    var bytesPerSecond: Double
-    var iops: Double
-    var avgLatencyMicros: Double
+public struct TestResult: Sendable, Equatable {
+    public var bytesPerSecond: Double
+    public var iops: Double
+    public var avgLatencyMicros: Double
 
-    var megabytesPerSecond: Double { bytesPerSecond / 1_000_000 }
+    public init(bytesPerSecond: Double, iops: Double, avgLatencyMicros: Double) {
+        self.bytesPerSecond = bytesPerSecond
+        self.iops = iops
+        self.avgLatencyMicros = avgLatencyMicros
+    }
+
+    public var megabytesPerSecond: Double { bytesPerSecond / 1_000_000 }
 }
 
-enum BenchError: LocalizedError {
-    case posix(String, Int32)
+public enum BenchError: LocalizedError {
+    case system(String, Int32)
     case notEnoughSpace(needed: Int64, available: Int64)
+    case memoryFilesystem
+    case directIOUnsupported
     case cancelled
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
-        case let .posix(what, code):
-            return "\(what): \(String(cString: strerror(code)))"
+        case let .system(what, code):
+            return "\(what): \(systemErrorMessage(code))"
         case let .notEnoughSpace(needed, available):
             return "No hay espacio: la prueba necesita \(formatBytes(needed)) y quedan \(formatBytes(available))."
+        case .memoryFilesystem:
+            return "Esta carpeta está en memoria (tmpfs), no en un disco: la prueba mediría la RAM. Elige una carpeta en el disco que quieres medir."
+        case .directIOUnsupported:
+            return "El sistema de archivos de esta carpeta no admite E/S directa (O_DIRECT), así que no se puede medir sin la caché del sistema. Pasa con algunos sistemas FUSE o de red: elige otra carpeta."
         case .cancelled:
             return "Prueba detenida."
         }
     }
 }
 
-func formatBytes(_ bytes: Int64) -> String {
+public func formatBytes(_ bytes: Int64) -> String {
     ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
 }
 
-final class CancelToken: Sendable {
+public final class CancelToken: Sendable {
     private let flag = Atomic<Bool>(false)
-    func cancel() { flag.store(true, ordering: .relaxed) }
-    var isCancelled: Bool { flag.load(ordering: .relaxed) }
+    public init() {}
+    public func cancel() { flag.store(true, ordering: .relaxed) }
+    public var isCancelled: Bool { flag.load(ordering: .relaxed) }
 }
 
-struct BenchConfig: Sendable {
-    var directory: URL
-    var fileSize: Int
-    var duration: Double
-    var runs: Int
-}
+public struct BenchConfig: Sendable {
+    public var directory: URL
+    public var fileSize: Int
+    public var duration: Double
+    public var runs: Int
 
-@inline(__always) private func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+    public init(directory: URL, fileSize: Int, duration: Double, runs: Int) {
+        self.directory = directory
+        self.fileSize = fileSize
+        self.duration = duration
+        self.runs = runs
+    }
+}
 
 private struct SplitMix64 {
     var state: UInt64
@@ -86,36 +110,30 @@ private final class RunShared: Sendable {
     let failure = Atomic<Int32>(0)
 }
 
-private func alignedBuffer(_ size: Int) -> UnsafeMutableRawPointer {
-    var pointer: UnsafeMutableRawPointer?
-    guard posix_memalign(&pointer, 16 << 10, size) == 0, let pointer else { fatalError("Sin memoria") }
-    return pointer
-}
+/// Mide un disco con un archivo temporal de datos aleatorios, abierto sin la caché del sistema
+/// (F_NOCACHE en macOS, O_DIRECT en Linux) para que la RAM no infle los resultados.
+public final class DiskBenchmark: @unchecked Sendable {
+    public let config: BenchConfig
+    public let cancel: CancelToken
+    public let fileURL: URL
 
-/// Mide un disco con un archivo temporal de datos aleatorios, abierto con F_NOCACHE
-/// para que la caché de macOS no infle los resultados.
-final class DiskBenchmark: @unchecked Sendable {
-    let config: BenchConfig
-    let cancel: CancelToken
-    let fileURL: URL
-
-    init(config: BenchConfig, cancel: CancelToken) {
+    public init(config: BenchConfig, cancel: CancelToken) {
         self.config = config
         self.cancel = cancel
         // El PID en el nombre permite saber después si el proceso que lo creó sigue vivo.
         fileURL = config.directory.appendingPathComponent(
-            "\(Self.filePrefix)\(getpid())-\(UUID().uuidString)\(Self.fileSuffix)")
+            "\(Self.filePrefix)\(currentProcessID())-\(UUID().uuidString)\(Self.fileSuffix)")
     }
 
-    static let filePrefix = ".glassdiskmark-"
-    static let fileSuffix = ".tmp"
+    public static let filePrefix = ".glassdiskmark-"
+    public static let fileSuffix = ".tmp"
     /// Prefijos de versiones anteriores (sin PID en el nombre).
     private static let legacyPrefixes = [".velodisk-"]
 
     /// Borra archivos de prueba que quedaron tras un cierre forzado. Solo toca los creados por
     /// procesos que ya no existen, así que nunca interfiere con una prueba en marcha.
     @discardableResult
-    static func removeOrphans(in directories: [URL]) -> (files: Int, bytes: Int64) {
+    public static func removeOrphans(in directories: [URL]) -> (files: Int, bytes: Int64) {
         var files = 0
         var bytes: Int64 = 0
         for directory in Set(directories.map(\.standardizedFileURL)) {
@@ -123,7 +141,7 @@ final class DiskBenchmark: @unchecked Sendable {
             for name in names where name.hasSuffix(fileSuffix) && isOrphan(name) {
                 let path = directory.appendingPathComponent(name).path
                 let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int64) ?? 0
-                if unlink(path) == 0 {
+                if removeFile(path) {
                     files += 1
                     bytes += size
                 }
@@ -132,62 +150,60 @@ final class DiskBenchmark: @unchecked Sendable {
         return (files, bytes)
     }
 
-    private static func isOrphan(_ name: String) -> Bool {
+    static func isOrphan(_ name: String) -> Bool {
         if legacyPrefixes.contains(where: name.hasPrefix) { return true }
         guard name.hasPrefix(filePrefix) else { return false }
         let rest = name.dropFirst(filePrefix.count)
-        guard let pid = rest.split(separator: "-").first.flatMap({ pid_t($0) }) else {
+        guard let pid = rest.split(separator: "-").first.flatMap({ Int($0) }) else {
             // Formato de la 0.1 (solo UUID): no se sabe qué proceso lo creó.
             return true
         }
-        // kill(pid, 0) no envía nada: solo comprueba si el proceso existe.
-        return kill(pid, 0) != 0 && errno == ESRCH
+        return processIsGone(pid)
     }
 
     /// Crea el archivo de prueba lleno de datos aleatorios (no comprimibles).
-    func prepare(progress: (Double) -> Void) throws {
-        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
-        if let values = try? config.directory.resourceValues(forKeys: keys) {
-            let available = values.volumeAvailableCapacityForImportantUsage ?? values.volumeAvailableCapacity.map(Int64.init)
+    public func prepare(progress: (Double) -> Void) throws {
+#if os(Linux)
+        if isMemoryFilesystem(config.directory.path) { throw BenchError.memoryFilesystem }
+#endif
+        if let available = availableSpace(in: config.directory) {
             let needed = Int64(config.fileSize) + (512 << 20)
-            if let available, available > 0, available < needed {
+            if available > 0, available < needed {
                 throw BenchError.notEnoughSpace(needed: needed, available: available)
             }
         }
 
-        let fd = open(fileURL.path, O_RDWR | O_CREAT | O_TRUNC, 0o600)
-        guard fd >= 0 else { throw BenchError.posix("No se pudo crear el archivo de prueba", errno) }
-        defer { close(fd) }
-        _ = fcntl(fd, F_NOCACHE, 1)
+        let file = try RawFile.open(fileURL.path, .create)
+        defer { file.close() }
 
         let chunk = 8 << 20
-        let buffer = alignedBuffer(chunk)
-        defer { free(buffer) }
+        let buffer = alignedAlloc(chunk)
+        defer { alignedFree(buffer) }
         var written = 0
         while written < config.fileSize {
             if cancel.isCancelled { throw BenchError.cancelled }
             let count = min(chunk, config.fileSize - written)
-            arc4random_buf(buffer, count)
-            let result = pwrite(fd, buffer, count, off_t(written))
+            fillRandom(buffer, count)
+            let result = file.write(buffer, count, at: Int64(written))
             guard result == count else {
-                throw BenchError.posix("Error al escribir el archivo de prueba", result < 0 ? errno : EIO)
+                throw BenchError.system("Error al escribir el archivo de prueba", result < 0 ? lastErrorCode() : 5)
             }
             written += count
             progress(Double(written) / Double(config.fileSize))
         }
-        if fcntl(fd, F_FULLFSYNC) != 0 { fsync(fd) }
+        file.flushToDisk()
     }
 
-    func cleanup() {
-        unlink(fileURL.path)
+    public func cleanup() {
+        removeFile(fileURL.path)
     }
 
     /// Ejecuta la prueba `config.runs` veces y devuelve la mejor; `onRun` recibe la mejor hasta el momento.
-    func run(_ kind: TestSpec, write: Bool, onRun: (TestResult, Int) -> Void) throws -> TestResult {
+    public func run(_ kind: TestSpec, write: Bool, onRun: (TestResult, Int) -> Void) throws -> TestResult {
         var best: TestResult?
         for index in 0..<max(1, config.runs) {
             if cancel.isCancelled { throw BenchError.cancelled }
-            if index > 0 { usleep(300_000) }
+            if index > 0 { Thread.sleep(forTimeInterval: 0.3) }
             let result = try runOnce(kind, write: write)
             if best == nil || result.bytesPerSecond > best!.bytesPerSecond { best = result }
             onRun(best!, index + 1)
@@ -196,10 +212,10 @@ final class DiskBenchmark: @unchecked Sendable {
     }
 
     private func runOnce(_ kind: TestSpec, write: Bool) throws -> TestResult {
-        let fd = open(fileURL.path, write ? O_RDWR : O_RDONLY)
-        guard fd >= 0 else { throw BenchError.posix("No se pudo abrir el archivo de prueba", errno) }
-        defer { close(fd) }
-        _ = fcntl(fd, F_NOCACHE, 1)
+        let mode: RawFile.Mode = write ? .readWrite : .read
+        let path = fileURL.path
+        let file = try RawFile.open(path, mode)
+        defer { file.close() }
 
         let blockSize = kind.blockSize
         let blocks = max(1, config.fileSize / blockSize)
@@ -207,6 +223,14 @@ final class DiskBenchmark: @unchecked Sendable {
         let sequential = kind.sequential
         let shared = RunShared()
         let cancel = self.cancel
+
+        // Donde no se puede compartir (Windows), cada hilo abre su propio archivo antes de empezar.
+        var perWorker: [RawFile] = []
+        if !RawFile.shareableAcrossThreads {
+            for _ in 0..<workers { perWorker.append(try RawFile.open(path, mode)) }
+        }
+        defer { perWorker.forEach { $0.close() } }
+        let files = perWorker
 
         let ops = UnsafeMutablePointer<Int>.allocate(capacity: workers)
         let busy = UnsafeMutablePointer<UInt64>.allocate(capacity: workers)
@@ -223,30 +247,31 @@ final class DiskBenchmark: @unchecked Sendable {
         for index in 0..<workers {
             finished.enter()
             let thread = Thread {
-                let buffer = alignedBuffer(blockSize)
-                defer { free(buffer) }
-                if write { arc4random_buf(buffer, blockSize) }
-                var rng = SplitMix64(state: now() &+ UInt64(index) &* 0x2545_F491_4F6C_DD1D)
+                let target = files.isEmpty ? file : files[index]
+                let buffer = alignedAlloc(blockSize)
+                defer { alignedFree(buffer) }
+                if write { fillRandom(buffer, blockSize) }
+                var rng = SplitMix64(state: monotonicNanos() &+ UInt64(index) &* 0x2545_F491_4F6C_DD1D)
 
                 gate.wait()
                 let deadline = shared.deadline.load(ordering: .acquiring)
                 var count = 0
                 var elapsed: UInt64 = 0
                 while !cancel.isCancelled {
-                    let start = now()
+                    let start = monotonicNanos()
                     if start >= deadline { break }
                     let block = sequential
                         ? shared.cursor.wrappingAdd(1, ordering: .relaxed).oldValue % blocks
                         : Int(rng.next() % UInt64(blocks))
-                    let offset = off_t(block) * off_t(blockSize)
+                    let offset = Int64(block) * Int64(blockSize)
                     let result = write
-                        ? pwrite(fd, buffer, blockSize, offset)
-                        : pread(fd, buffer, blockSize, offset)
+                        ? target.write(buffer, blockSize, at: offset)
+                        : target.read(buffer, blockSize, at: offset)
                     if result != blockSize {
-                        shared.failure.store(result < 0 ? errno : EIO, ordering: .relaxed)
+                        shared.failure.store(result < 0 ? lastErrorCode() : 5, ordering: .relaxed)
                         break
                     }
-                    elapsed &+= now() &- start
+                    elapsed &+= monotonicNanos() &- start
                     count += 1
                 }
                 ops[index] = count
@@ -257,16 +282,16 @@ final class DiskBenchmark: @unchecked Sendable {
             thread.start()
         }
 
-        let start = now()
+        let start = monotonicNanos()
         shared.deadline.store(start + UInt64(config.duration * 1e9), ordering: .releasing)
         for _ in 0..<workers { gate.signal() }
         finished.wait()
         // En escritura, el tiempo incluye vaciar la caché interna del disco.
-        if write, fcntl(fd, F_FULLFSYNC) != 0 { fsync(fd) }
-        let seconds = Double(now() - start) / 1e9
+        if write { file.flushToDisk() }
+        let seconds = Double(monotonicNanos() - start) / 1e9
 
         let failure = shared.failure.load(ordering: .relaxed)
-        if failure != 0 { throw BenchError.posix("Error de lectura o escritura", failure) }
+        if failure != 0 { throw BenchError.system("Error de lectura o escritura", failure) }
         if cancel.isCancelled { throw BenchError.cancelled }
 
         var totalOps = 0
@@ -275,7 +300,7 @@ final class DiskBenchmark: @unchecked Sendable {
             totalOps += ops[index]
             totalBusy += busy[index]
         }
-        guard totalOps > 0 else { throw BenchError.posix("La prueba no completó ninguna operación", EIO) }
+        guard totalOps > 0 else { throw BenchError.system("La prueba no completó ninguna operación", 5) }
 
         return TestResult(
             bytesPerSecond: Double(totalOps) * Double(blockSize) / seconds,

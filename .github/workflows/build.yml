@@ -1,0 +1,106 @@
+name: Build
+
+# Compila y prueba en los tres sistemas en cada cambio. Con una etiqueta v* (p. ej. v0.4) crea
+# además un borrador de release con los paquetes de Mac y Linux.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: macOS (universal)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - name: Pruebas del motor
+        run: swift test
+      - name: Compilar GlassDiskMark.app
+        run: ./build.sh
+      - name: Comprobar el binario universal
+        run: lipo -archs build/GlassDiskMark.app/Contents/MacOS/GlassDiskMark | grep -q "x86_64 arm64"
+      - name: Medida corta en modo terminal
+        run: build/GlassDiskMark.app/Contents/MacOS/GlassDiskMark --cli --dir "$RUNNER_TEMP" --size 64 --duration 0.5 --report
+      - name: Comprimir
+        run: |
+          VERSION=$(sed -n 's/^public let appVersion = "\(.*\)"$/\1/p' Sources/GlassDiskMarkCore/Profiles.swift)
+          ditto -c -k --keepParent build/GlassDiskMark.app "build/GlassDiskMark-$VERSION-macos-universal.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/GlassDiskMark-*-macos-universal.zip
+
+  linux:
+    name: Linux (x86_64)
+    runs-on: ubuntu-latest
+    # Ubuntu 22.04: el binario funciona en distribuciones con glibc 2.35 / GTK 4.6 o posteriores.
+    container: swift:6.4-jammy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libgtk-4-dev xvfb xauth dbus fonts-dejavu-core > /dev/null
+      - run: swift --version
+      - name: Pruebas del motor
+        run: swift test
+      - name: Compilar paquetes
+        run: ./build.sh
+      - name: Medida corta en modo terminal
+        run: build/linux/glassdiskmark-*/bin/glassdiskmark-cli --dir "$GITHUB_WORKSPACE" --size 64 --duration 0.5 --report
+      - name: Ventana con medida corta y captura
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" \
+            build/linux/glassdiskmark-*/bin/glassdiskmark --dir "$GITHUB_WORKSPACE" \
+            --size 64 --runs 1 --duration 0.5 --autorun --screenshot linux-window.png
+          test -s linux-window.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            build/glassdiskmark-*.tar.gz
+            build/glassdiskmark_*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-screenshot
+          path: linux-window.png
+
+  windows:
+    name: Windows (pendiente)
+    runs-on: windows-latest
+    # Aún sin probar en un Windows real: un fallo aquí no bloquea el resto.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+      - run: swift --version
+      - name: Compilar
+        run: swift build --product glassdiskmark-cli
+      - name: Pruebas del motor
+        run: swift test
+      - name: Medida corta en modo terminal
+        run: .build\debug\glassdiskmark-cli.exe --dir "$env:RUNNER_TEMP" --size 64 --duration 0.5 --report
+
+  release:
+    name: Borrador de release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: "{macos,linux}"
+          merge-multiple: true
+      - name: Crear borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --title "GlassDiskMark ${GITHUB_REF_NAME#v}" --generate-notes

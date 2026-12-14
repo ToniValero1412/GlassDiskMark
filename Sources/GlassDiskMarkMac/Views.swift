@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import GlassDiskMarkCore
 
 // Medidas y colores tomados de la ventana original (a 100 % de escala), con el verde cambiado por azul.
 private enum Look {
@@ -257,8 +258,7 @@ private struct ResultCell: View {
     private func tooltip(_ result: TestResult?) -> String {
         var lines: [String] = []
         if let result {
-            lines.append(String(format: "%.3f MB/s  [%.1f IOPS]  <%.2f us>",
-                                result.megabytesPerSecond, result.iops, result.avgLatencyMicros))
+            lines.append(resultSummary(result))
         }
         if key.write, model.specs.indices.contains(key.row), model.specs[key.row].blockSize < subPageLimit {
             lines.append(subPageWriteNote)
