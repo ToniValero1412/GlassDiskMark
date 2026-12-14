@@ -337,8 +337,9 @@ final class LinuxApp {
         let label = gtk_label_new("")!
         gtk_label_set_xalign(opaque(label), 0)
         // Sin esto, un texto largo (una ruta) ensancharía el desplegable y la ventana: con un
-        // ancho máximo mínimo, manda el tamaño del botón y el texto se recorta por el medio.
-        gtk_label_set_ellipsize(opaque(label), PANGO_ELLIPSIZE_MIDDLE)
+        // ancho máximo mínimo, manda el tamaño del botón. El recorte fino lo hace
+        // gdm_label_set_fitted_text; el de GTK queda solo como red de seguridad.
+        gtk_label_set_ellipsize(opaque(label), PANGO_ELLIPSIZE_END)
         gtk_label_set_max_width_chars(opaque(label), 1)
         gtk_widget_set_hexpand(label, 1)
         let arrow = gtk_image_new_from_icon_name("pan-down-symbolic")!
@@ -407,7 +408,7 @@ final class LinuxApp {
         gtk_label_set_text(opaque(sizeCombo.label), sizeLabel(sizeMiB))
         // Espacio para el texto: el ancho del botón menos márgenes, separación y flecha.
         let available = (comboWidths["volume"] ?? 281) - 41
-        gdm_label_set_fitted_text(volumeCombo.label, selectedVolume?.label ?? "", available)
+        gdm_label_set_fitted_text(volumeCombo.label, selectedVolume?.name ?? "", selectedVolume?.usage, available)
         let tooltip = [selectedVolume?.label, selectedVolume?.drive].compactMap { $0 }.joined(separator: "\n")
         gtk_widget_set_tooltip_text(volumeCombo.button, tooltip.isEmpty ? nil : tooltip)
         gtk_label_set_text(opaque(unitCombo.label), unit.rawValue)

@@ -23,11 +23,17 @@ public struct VolumeOption: Identifiable, Hashable, Sendable {
 
     /// Como en Windows: "Macintosh HD 27% (61/228GiB)"
     public var label: String {
-        guard let free, let total, total > 0 else { return name }
+        guard let usage else { return name }
+        return "\(name) \(usage)"
+    }
+
+    /// Ocupación: "27% (61/228GiB)".
+    public var usage: String? {
+        guard let free, let total, total > 0 else { return nil }
         let gib = 1_073_741_824.0
         let used = Double(total - free)
         let percent = Int((used / Double(total) * 100).rounded())
-        return "\(name) \(percent)% (\(Int((used / gib).rounded()))/\(Int((Double(total) / gib).rounded()))GiB)"
+        return "\(percent)% (\(Int((used / gib).rounded()))/\(Int((Double(total) / gib).rounded()))GiB)"
     }
 }
 

@@ -60,22 +60,40 @@ static inline void gdm_layout_set_font(PangoLayout *layout, double pixels) {
     pango_attr_list_unref(attrs);
 }
 
-/// Pone el texto del desplegable y, si no cabe en `available` píxeles, lo reduce (hasta el 70 %,
-/// como minimumScaleFactor en Mac); si aun así no cabe, GTK lo recorta con "…".
-static inline void gdm_label_set_fitted_text(GtkWidget *label, const char *text, int available) {
-    gtk_label_set_text(GTK_LABEL(label), text);
-    gtk_label_set_attributes(GTK_LABEL(label), NULL);
+static inline int gdm_text_width(GtkWidget *label, const char *text) {
     PangoLayout *layout = gtk_widget_create_pango_layout(label, text);
     int width = 0;
     pango_layout_get_pixel_size(layout, &width, NULL);
     g_object_unref(layout);
+    return width;
+}
+
+/// Pone "nombre cifras" en el desplegable. Si no cabe en `available` píxeles, primero reduce el
+/// texto (hasta el 70 %, como minimumScaleFactor en Mac) y después recorta solo el nombre con "…":
+/// las cifras ("81% (380/467GiB)") se ven siempre enteras.
+static inline void gdm_label_set_fitted_text(GtkWidget *label, const char *name, const char *suffix, int available) {
+    gchar *text = suffix && *suffix ? g_strconcat(name, " ", suffix, NULL) : g_strdup(name);
+    double scale = 1.0;
+    int width = gdm_text_width(label, text);
     if (width > available && width > 0) {
-        double scale = (double)available / width;
-        PangoAttrList *attrs = pango_attr_list_new();
-        pango_attr_list_insert(attrs, pango_attr_scale_new(scale < 0.7 ? 0.7 : scale));
-        gtk_label_set_attributes(GTK_LABEL(label), attrs);
-        pango_attr_list_unref(attrs);
+        scale = (double)available / width;
+        if (scale < 0.7) scale = 0.7;
+        glong length = g_utf8_strlen(name, -1);
+        while (width * scale > available && length > 1) {
+            length--;
+            gchar *cut = g_utf8_substring(name, 0, length);
+            g_free(text);
+            text = suffix && *suffix ? g_strconcat(cut, "… ", suffix, NULL) : g_strconcat(cut, "…", NULL);
+            g_free(cut);
+            width = gdm_text_width(label, text);
+        }
     }
+    gtk_label_set_text(GTK_LABEL(label), text);
+    PangoAttrList *attrs = pango_attr_list_new();
+    if (scale < 1.0) pango_attr_list_insert(attrs, pango_attr_scale_new(scale));
+    gtk_label_set_attributes(GTK_LABEL(label), attrs);
+    pango_attr_list_unref(attrs);
+    g_free(text);
 }
 
 // MARK: - Diálogos de archivo (GtkFileDialog desde GTK 4.10; antes, GtkFileChooserNative)
