@@ -19,7 +19,6 @@ probado en un Windows real**. La interfaz gráfica está por hacer.
    ```powershell
    git clone https://github.com/ToniValero1412/GlassDiskMark.git
    cd GlassDiskMark
-   git switch multiplataforma
    swift build -c release --product glassdiskmark-cli
    swift test
    ```
