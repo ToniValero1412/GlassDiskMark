@@ -99,8 +99,8 @@ final class LinuxApp {
         makeActions()
         gtk_application_set_menubar(app, makeMenuBar())
 
-        refreshVolumes()
         if let customFolder { selectedVolumeID = customFolder.id }
+        refreshVolumes()
         // Limpia restos de pruebas interrumpidas por un cierre forzado, sin bloquear la ventana.
         let directories = volumes.map(\.testDirectory)
         Thread.detachNewThread { DiskBenchmark.removeOrphans(in: directories) }
@@ -255,6 +255,8 @@ final class LinuxApp {
             combos[name] = combo
             gtk_box_append(cast(comboRow), combo.button)
         }
+        makeComboMenus()
+        makeVolumeMenu()
         // La lista de discos se rehace cada vez que se abre, por si se ha conectado uno nuevo.
         let volumeButton = combos["volume"]!.button
         let data = Unmanaged.passUnretained(self).toOpaque()
@@ -362,22 +364,25 @@ final class LinuxApp {
         for key in cells.keys { updateCell(key) }
     }
 
-    private func updateCombos() {
-        guard let runsCombo = combos["runs"], let sizeCombo = combos["size"],
-              let volumeCombo = combos["volume"], let unitCombo = combos["unit"] else { return }
-
-        gtk_label_set_text(opaque(runsCombo.label), "\(runs)")
+    /// Menús de los desplegables fijos. Se crean una sola vez: cambiar el menú desde la propia
+    /// acción que lo ha elegido destruiría el menú mientras GTK todavía lo usa.
+    private func makeComboMenus() {
         let runsMenu = Menu()
         for n in runChoices { runsMenu.choice("\(n)", "app.runs", "\(n)") }
-        gtk_menu_button_set_menu_model(opaque(runsCombo.button), runsMenu.model)
+        gtk_menu_button_set_menu_model(opaque(combos["runs"]!.button), runsMenu.model)
 
-        gtk_label_set_text(opaque(sizeCombo.label), sizeLabel(sizeMiB))
         let sizeMenu = Menu()
         for s in sizeChoices { sizeMenu.choice(sizeLabel(s), "app.size", "\(s)") }
-        gtk_menu_button_set_menu_model(opaque(sizeCombo.button), sizeMenu.model)
+        gtk_menu_button_set_menu_model(opaque(combos["size"]!.button), sizeMenu.model)
 
-        gtk_label_set_text(opaque(volumeCombo.label), selectedVolume?.label ?? "")
-        gtk_widget_set_tooltip_text(volumeCombo.button, selectedVolume?.drive)
+        let unitMenu = Menu()
+        for u in DisplayUnit.allCases { unitMenu.choice(u.rawValue, "app.unit", u.rawValue) }
+        gtk_menu_button_set_menu_model(opaque(combos["unit"]!.button), unitMenu.model)
+    }
+
+    /// Menú de discos: se rehace al abrirlo (por si se ha conectado uno) y al terminar una prueba.
+    private func makeVolumeMenu() {
+        guard let volumeCombo = combos["volume"] else { return }
         let volumeMenu = Menu()
         let list = Menu()
         for v in volumes { list.choice(v.label, "app.volume", v.id) }
@@ -386,11 +391,17 @@ final class LinuxApp {
         folder.item("Select Folder", "app.choose-folder")
         volumeMenu.section(folder)
         gtk_menu_button_set_menu_model(opaque(volumeCombo.button), volumeMenu.model)
+    }
 
+    /// Texto de los desplegables (solo el texto: los menús no se tocan aquí).
+    private func updateCombos() {
+        guard let runsCombo = combos["runs"], let sizeCombo = combos["size"],
+              let volumeCombo = combos["volume"], let unitCombo = combos["unit"] else { return }
+        gtk_label_set_text(opaque(runsCombo.label), "\(runs)")
+        gtk_label_set_text(opaque(sizeCombo.label), sizeLabel(sizeMiB))
+        gtk_label_set_text(opaque(volumeCombo.label), selectedVolume?.label ?? "")
+        gtk_widget_set_tooltip_text(volumeCombo.button, selectedVolume?.drive)
         gtk_label_set_text(opaque(unitCombo.label), unit.rawValue)
-        let unitMenu = Menu()
-        for u in DisplayUnit.allCases { unitMenu.choice(u.rawValue, "app.unit", u.rawValue) }
-        gtk_menu_button_set_menu_model(opaque(unitCombo.button), unitMenu.model)
     }
 
     private func updateCell(_ key: CellKey) {
@@ -468,6 +479,7 @@ final class LinuxApp {
         volumes = list
         if selectedVolume == nil { selectedVolumeID = list.first?.id ?? "" }
         if let action = actions["volume"] { setChoice(action, selectedVolumeID) }
+        makeVolumeMenu()
         updateCombos()
     }
 

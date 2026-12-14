@@ -31,7 +31,7 @@ private final class Box<T> {
 
 // MARK: - Señales
 
-/// Señal sin argumentos (clicked, activate…).
+/// Señal que solo recibe el objeto (clicked, y startup/activate/shutdown de la aplicación).
 func connect(_ instance: UnsafeMutableRawPointer, _ signal: String, _ handler: @escaping () -> Void) {
     let data = Unmanaged.passRetained(Box(handler)).toOpaque()
     let callback: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void = { _, data in
@@ -111,7 +111,8 @@ func choosePath(save name: String?, parent: Widget, title: String, _ done: @esca
 func addAction(_ app: UnsafeMutablePointer<GtkApplication>, _ name: String,
                _ handler: @escaping () -> Void) -> OpaquePointer {
     let action: OpaquePointer = g_simple_action_new(name, nil)!
-    connect(raw(action), "activate", handler)
+    // "activate" recibe (acción, parámetro, datos): tres argumentos, aunque el parámetro no se use.
+    connect(raw(action), "activate") { (_: OpaquePointer?) in handler() }
     g_action_map_add_action(OpaquePointer(app), action)
     return action
 }
