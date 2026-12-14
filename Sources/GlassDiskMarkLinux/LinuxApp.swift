@@ -333,7 +333,10 @@ final class LinuxApp {
         let inner = box(vertical: false, spacing: 4)
         let label = gtk_label_new("")!
         gtk_label_set_xalign(opaque(label), 0)
-        gtk_label_set_ellipsize(opaque(label), PANGO_ELLIPSIZE_END)
+        // Sin esto, un texto largo (una ruta) ensancharía el desplegable y la ventana: con un
+        // ancho máximo mínimo, manda el tamaño del botón y el texto se recorta por el medio.
+        gtk_label_set_ellipsize(opaque(label), PANGO_ELLIPSIZE_MIDDLE)
+        gtk_label_set_max_width_chars(opaque(label), 1)
         gtk_widget_set_hexpand(label, 1)
         let arrow = gtk_image_new_from_icon_name("pan-down-symbolic")!
         gtk_box_append(cast(inner), label)
